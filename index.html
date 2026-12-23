@@ -1,0 +1,496 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>图解课堂 · 智能解题</title>
+<link rel="icon" href="data:,">
+<style>
+:root {
+  --blue:#0061fe;
+  --rule:#bbd4ff;
+  --bar:clamp(64px,8.4dvh,88px);
+  --inset:clamp(26px,2.32vw,48px);
+  --ease:cubic-bezier(.22,.75,.23,1);
+  font-family:"Microsoft YaHei UI","PingFang SC",sans-serif;
+  color:var(--blue);
+}
+* {box-sizing:border-box}
+[hidden] {display:none!important}
+body,h1,p {margin:0}
+body {background:white}
+button,textarea,a {color:inherit;font:inherit}
+button,a {
+  display:inline-flex;align-items:center;justify-content:center;gap:.48em;
+  border:0;background:transparent;text-decoration:none;cursor:pointer;
+  padding:.65em .6em;white-space:nowrap;
+  transition:color .35s,background-color .35s,border-radius .35s;
+}
+button:focus-visible,a:focus-visible {outline:2px solid currentColor;outline-offset:2px}
+button:disabled {cursor:wait}
+svg {width:1.26em;height:1.26em;stroke:currentColor;stroke-width:1.8;fill:none;stroke-linecap:round;stroke-linejoin:round;transition:transform .4s var(--ease)}
+header,.brand,.actions,.tools,.top {display:flex;align-items:center}
+header,.actions,.top {justify-content:space-between}
+header {
+  height:var(--bar);padding:0 2.75vw;border-bottom:1px solid var(--rule);
+  font-size:clamp(17px,1.39vw,26px);font-weight:600;
+}
+.brand {font-size:1.16em;gap:.5em;font-weight:700}
+.brand svg {width:1.54em;height:1.54em;stroke-width:1.5}
+#history,.primary {margin-right:-.6em}
+main {
+  min-height:calc(100dvh - var(--bar));display:grid;
+  grid-template-columns:1fr clamp(660px,51vw,1100px) 1fr;
+}
+main::before,main::after {
+  content:"";background:linear-gradient(transparent 29.5%,var(--rule) 29.5% calc(29.5% + 1px),
+    transparent calc(29.5% + 1px) 62.2%,var(--rule) 62.2% calc(62.2% + 1px),transparent calc(62.2% + 1px));
+  animation:draw .95s var(--ease) both;transform-origin:right;
+}
+main::after {transform-origin:left}
+form {
+  position:relative;display:flex;flex-direction:column;min-width:0;
+  padding:4.4dvh var(--inset) 6.3dvh;border-inline:1px solid var(--rule);
+  transition:background .35s;
+}
+h1 {font-size:clamp(38px,3.26vw,68px);line-height:1.28;animation:rise .75s var(--ease) both}
+.entry {margin-top:clamp(44px,14.7dvh,170px);flex:1;display:flex;position:relative;animation:rise .7s .1s var(--ease) both}
+textarea {
+  background:transparent;resize:none;display:block;border:0;outline:0;width:100%;
+  padding:0 4px;min-height:145px;font-size:clamp(19px,1.49vw,32px);line-height:1.6;
+  color:#163f88;caret-color:var(--blue);
+}
+textarea::placeholder {color:#839bc9;opacity:1;text-indent:.92em}
+.entry:has(textarea:placeholder-shown)::before {
+  content:"";position:absolute;width:3px;height:1.34em;left:4px;top:.13em;
+  font-size:clamp(19px,1.49vw,32px);background:var(--blue);pointer-events:none;
+}
+textarea:placeholder-shown {caret-color:transparent}
+.actions {border-top:1px solid var(--rule);padding-top:1.25dvh;font-size:clamp(17px,1.35vw,26px);font-weight:500;animation:rise .7s .18s var(--ease) both;margin-bottom:-.65dvh}
+.tools {gap:clamp(8px,2vw,46px);margin-left:-.6em}
+.primary {font-weight:700;font-size:1.15em;gap:.35em}
+#attachment {display:flex;gap:12px;overflow-x:auto;min-width:0;width:100%;margin:10px 0;padding:4px 0 8px}
+.preview {flex:none;position:relative;border:1px solid var(--rule);background:#f4f8ff}
+.preview img {display:block;width:132px;height:96px;object-fit:contain}
+.preview span {position:absolute;bottom:0;left:0;color:white;background:var(--blue);font-size:13px;padding:2px 7px}
+.preview button {position:absolute;right:0;top:0;background:white;padding:0;width:30px;height:30px;font-size:23px}
+form {min-width:0}
+.drag {background:#edf5ff;outline:2px dashed var(--blue);outline-offset:-8px}
+#notice {font-size:16px;color:#a33132;padding-block:12px;line-height:1.6}
+#notice:empty {display:none}
+#notice.busy {color:var(--blue)}
+form[aria-busy=true] .actions {border-color:var(--blue)}
+form[aria-busy=true] .primary svg {animation:pulse 1.2s ease-in-out infinite alternate}
+dialog {border:1px solid var(--rule);color:inherit;padding:24px;width:min(510px,94vw);max-height:80dvh}
+dialog[open] {animation:rise .35s var(--ease)}
+dialog::backdrop {background:#0c387333}
+.top {font-size:18px}
+#list {margin-top:18px}
+#list button {display:block;width:100%;text-align:left;white-space:normal;overflow-wrap:anywhere;border-top:1px solid var(--rule)}
+#list small {display:block;margin-top:6px;opacity:.8}
+#result {height:calc(100dvh - var(--bar));display:flex;flex-direction:column}
+#result .top {padding:0 2vw;border-bottom:1px solid var(--rule);font-size:15px}
+#turns {font:inherit;color:inherit;max-width:40vw;padding:6px;background:white;border:0}
+iframe {display:block;width:100%;flex:1;min-height:200px;border:0}
+#live {height:calc(100dvh - var(--bar));display:grid;grid-template-columns:1fr 1fr;grid-template-rows:minmax(0,1fr)}
+#steps {overflow:auto;overflow-wrap:anywhere;color:#172e4d;line-height:1.85;padding:clamp(18px,2.2vw,44px)}
+#steps h3 {color:var(--blue)}
+#steps .frac {display:inline-flex;vertical-align:middle;flex-direction:column;text-align:center;line-height:1.4}
+#steps .frac > :first-child {border-bottom:1px solid}
+#liveStatus {display:flex;gap:14px;align-items:center;justify-content:center;border-left:1px solid var(--rule);
+  background:linear-gradient(#528af51c 1px,transparent 1px),linear-gradient(90deg,#528af51c 1px,transparent 1px),#fbfdff;
+  background-size:24px 24px}
+#liveStatus::before {content:"";width:10px;height:10px;background:var(--blue);animation:pulse 1s infinite alternate}
+@media(max-width:760px) {
+  #live {grid-template-columns:100%;grid-template-rows:1fr 70px}
+  #liveStatus {border-top:1px solid var(--rule);border-left:0}
+}
+#result form {padding:12px 2.4vw;border:0;border-top:1px solid var(--rule);display:grid;
+  grid-template-columns:1fr auto;align-items:center;gap:8px 20px}
+#result h1 {display:none}
+#result .entry {margin:0}
+#result textarea {min-height:46px;height:46px;font-size:17px;padding:9px 12px;background:#f6f9ff;caret-color:var(--blue)}
+#result textarea::placeholder {text-indent:0}
+#result .entry::before {display:none}
+#result .actions {border:0;padding:0;font-size:16px;margin:0}
+#result .tools {gap:0;margin:0}
+#result .primary {margin:0 0 0 12px;background:var(--blue);color:white;font-size:16px;padding:12px 20px}
+#result .primary:hover {background:#103778}
+#result #attachment,#result #notice {grid-column:1/-1;margin:0}
+#result #attachment {order:-1}
+#result #notice {order:1;padding:0}
+#result #attachment img {max-height:100px}
+#curtain {
+  position:fixed;inset:0;background:var(--blue);color:white;display:grid;place-items:center;
+  font-size:clamp(36px,6vw,96px);font-weight:700;z-index:2;
+}
+@keyframes draw {from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@keyframes rise {from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@keyframes pulse {to{transform:translateX(6px);opacity:.35}}
+@media (hover:hover) {
+  button:enabled:hover,a:hover {color:white;background:var(--blue);border-radius:5px}
+  .preview button:hover {background:var(--blue)}
+  #history:hover svg {transform:rotate(-35deg)}
+  #upload:hover svg {transform:translateY(-3px) rotate(-8deg)}
+  #paste:hover svg {transform:rotate(10deg)}
+  .primary:hover svg {transform:translateX(5px)}
+}
+button:active {background:#123f9c;color:white}
+@media(max-width:760px) {
+  body:has(#result:not([hidden])) {--bar:48px}
+  #result .top {font-size:13px}
+  #result .top a {display:none}
+  #turns {max-width:60vw}
+  #result form {display:flex;align-items:stretch;padding:8px 12px}
+  #result .actions,#result .primary {font-size:14px}
+  #result .primary {padding:9px 12px;margin:0}
+  #result #attachment img {max-height:65px}
+  main {grid-template-columns:1fr}
+  main::before,main::after {display:none}
+  form {border:none;padding:5dvh 5vw max(4dvh,env(safe-area-inset-bottom))}
+  header {padding:0 5vw;font-size:15px}
+  h1 {font-size:clamp(28px,7.8vw,38px)}
+  .entry {margin-top:10dvh}
+  .actions {font-size:clamp(13px,3.75vw,17px);padding-top:12px}
+  .tools {gap:1vw}
+  .top {font-size:16px}
+}
+@media(max-height:560px) {
+  .entry {margin-top:24px}
+  form {padding-block:16px}
+  textarea {min-height:100px}
+}
+@media(prefers-reduced-motion:reduce) {
+  *,*::before,*::after {animation:none!important;transition:none!important}
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><svg viewBox="0 0 24 24"><path d="M1.5 5Q6.5 2 12 5.5Q17.5 2 22.5 5V20Q17 17 12 20.5Q7 17 1.5 20ZM12 5.5V20.5"/></svg>图解课堂</div>
+  <button id="history"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 3"/></svg>解题记录</button>
+</header>
+<main>
+  <form>
+    <h1>请在此输入题目</h1>
+    <div class="entry">
+      <textarea aria-label="题目" maxlength="8000" placeholder="输入题目, 或上传多张题目和解析截图..." spellcheck="false"></textarea>
+    </div>
+    <input hidden type="file" id="file" multiple accept="image/png,image/jpeg,image/webp">
+    <div id="attachment" hidden aria-label="已选图片"></div>
+    <p id="notice" role="status"></p>
+    <div class="actions">
+      <div class="tools">
+        <button type="button" id="upload" title="可多选题目、解析或草稿, 每次最多 12 张"><svg viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="18" rx="2"/><circle cx="8" cy="9" r="1.6"/><path d="m3 18 5-5 4 3 5-6 5 6"/></svg>上传图片</button>
+        <button type="button" id="paste"><svg viewBox="0 0 24 24"><rect x="8" y="2" width="8" height="5" rx="2"/><path d="M8 5H5Q3 5 3 7V20Q3 22 5 22H19Q21 22 21 20V7Q21 5 19 5H16"/></svg>粘贴截图</button>
+      </div>
+      <button class="primary" type="submit"><span>开始解题</span><svg viewBox="0 0 24 24"><path d="M2 12h20m-7-7 7 7-7 7"/></svg></button>
+    </div>
+  </form>
+</main>
+<div id="curtain" hidden aria-hidden="true"></div>
+<section id="live" hidden>
+  <div id="steps"></div>
+  <div id="liveStatus" role="status"></div>
+</section>
+<section hidden id="result">
+  <div class="top">
+    <button id="back">← 新题目</button>
+    <select id="turns" aria-label="查看原题和追问"></select>
+    <a target="_blank" rel="noopener">单独打开解答 ↗</a>
+  </div>
+  <iframe title="图文解答" sandbox="allow-scripts"></iframe>
+</section>
+<dialog><div class="top"><strong>解题记录</strong><button id="close">关闭</button></div><div id="list"></div></dialog>
+<script>
+const $ = selector => document.querySelector(selector);
+const form = $('form'), input = $('textarea'), file = $('#file'), dialog = $('dialog');
+const base = 'http://127.0.0.1:8791';
+const local = location.protocol === 'http:' && location.hostname === '127.0.0.1';
+const pictures = [];
+let busy = false;
+let active = '';
+const homeHint = input.placeholder;
+function notice(message) {
+  $('#notice').textContent = message;
+  $('#notice').classList.toggle('busy',busy);
+}
+if (!local) {
+  notice('请双击项目文件夹中的「启动图解课堂.cmd」打开本地解题服务。');
+  fetch(base+'/health',{mode:'no-cors'}).then(()=>location.replace(base)).catch(()=>{});
+}
+function renderPictures() {
+  const strip = $('#attachment');
+  strip.hidden = !pictures.length;
+  strip.replaceChildren();
+  pictures.forEach(({url},index) => {
+    const preview = document.createElement('div');
+    preview.className = 'preview';
+    const label = document.createElement('span');
+    label.textContent = '图 ' + (index+1);
+    const image = new Image();
+    image.src = url;
+    image.alt = label.textContent;
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.textContent = '×';
+    remove.setAttribute('aria-label','移除'+label.textContent);
+    remove.onclick = () => {
+      URL.revokeObjectURL(url);
+      pictures.splice(index,1);
+      renderPictures();
+    };
+    preview.append(image,label,remove);
+    strip.append(preview);
+  });
+  notice('');
+}
+function clearPictures() {
+  for (const item of pictures) URL.revokeObjectURL(item.url);
+  pictures.length = 0;
+  renderPictures();
+}
+function choose(files) {
+  if (!files.length || busy) return;
+  const all = [...pictures.map(item => item.file), ...files];
+  if (all.length > 12) return notice('每次最多上传 12 张图片。');
+  if (all.some(image => !['image/png','image/jpeg','image/webp'].includes(image.type) || image.size > 10485760))
+    return notice('请选择单张 10 MB 以内的 JPG、PNG 或 WebP 图片。');
+  if (all.reduce((sum,image) => sum + image.size,0) > 40 * 1048576)
+    return notice('图片总大小不能超过 40 MB。');
+  for (const image of files) pictures.push({file:image,url:URL.createObjectURL(image)});
+  renderPictures();
+  $('#attachment').scrollLeft = $('#attachment').scrollWidth;
+}
+function encodePicture(item) {
+  return new Promise((resolve,reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result.split(',')[1]);
+    reader.onerror = () => reject(new Error('图片读取失败，请重新选择。'));
+    reader.readAsDataURL(item.file);
+  });
+}
+$('#upload').onclick = () => file.click();
+file.onchange = () => {
+  choose(file.files);
+  file.value = '';
+};
+document.onpaste = e => {
+  if (e.clipboardData.files.length) {
+    e.preventDefault();
+    choose(e.clipboardData.files);
+  }
+};
+$('#paste').onclick = async () => {
+  try {
+    const images = [];
+    for (const item of await navigator.clipboard.read()) {
+      const type = item.types.find(t => t.startsWith('image/'));
+      if (type) images.push(await item.getType(type));
+    }
+    if (images.length) return choose(images);
+    notice('剪贴板里没有图片，请先截图。');
+  } catch { input.focus(); notice('请按 Ctrl + V 粘贴截图。'); }
+};
+document.ondragover = e => { e.preventDefault(); form.classList.add('drag'); };
+document.ondragleave = () => form.classList.remove('drag');
+document.ondrop = e => { e.preventDefault(); form.classList.remove('drag'); choose(e.dataTransfer.files); };
+async function reveal(label, origin, change) {
+  const curtain = $('#curtain');
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return change();
+  const box = origin.getBoundingClientRect();
+  const start = 'inset(' + [box.top, innerWidth-box.right, innerHeight-box.bottom, box.left].join('px ') + 'px)';
+  curtain.hidden = false;
+  curtain.textContent = label;
+  const full = 'inset(0px 0px 0px 0px)';
+  try {
+    await curtain.animate({clipPath:[start,full]}, {duration:370,easing:'cubic-bezier(.45,0,.25,1)'}).finished;
+    await change();
+    await curtain.animate({clipPath:[full,'inset(0px 0px 100% 0px)']},
+      {duration:340,delay:110,easing:'ease-in-out'}).finished;
+  } finally {
+    curtain.hidden = true;
+  }
+}
+const lesson = $('iframe');
+let thread = [];
+let previewScroll = 0;
+function displayThread() {
+  if (!thread.length) return;
+  lesson.contentWindow.postMessage({
+    type:'lesson-thread', messages:thread.slice(1), focus:$('#turns').value, scroll:previewScroll
+  }, '*');
+  previewScroll = 0;
+}
+lesson.onload = displayThread;
+$('#turns').onchange = displayThread;
+async function openAnswer(id) {
+  const response = await fetch('/thread/'+id);
+  if (!response.ok) throw new Error('找不到这份解答');
+  const turns = await response.json();
+  const append = thread.length && turns.length === thread.length + 1 &&
+    turns[turns.length - 2].id === active;
+  thread = turns;
+  const selector = $('#turns');
+  selector.replaceChildren();
+  turns.forEach((turn,index) => {
+    const label = index ? '追问 ' + index + ' · ' + (turn.text || '图片追问') : '解题步骤';
+    selector.add(new Option(label.slice(0,36),turn.id));
+  });
+  $('main').hidden = true;
+  $('#result').hidden = false;
+  $('#result').append(form);
+  input.value = '';
+  input.placeholder = '继续追问, 可粘贴多张截图...';
+  input.setAttribute('aria-label','追问');
+  clearPictures();
+  active = id;
+  selector.value = id;
+  $('#result a').href = '/answer/'+id;
+  history.replaceState(null,'','/answer/'+id);
+  if (append) displayThread();
+  else lesson.src = '/content/'+turns[0].id;
+  loading(busy);
+}
+function show(id) {
+  const fromHistory = dialog.open;
+  dialog.close();
+  if (active) return openAnswer(id);
+  return reveal('图文解析', fromHistory ? $('#history') : $('.primary'), () => openAnswer(id));
+}
+$('#back').onclick = () => {
+  active = '';
+  thread = [];
+  history.replaceState(null,'','/');
+  $('main').append(form);
+  input.placeholder = homeHint;
+  input.setAttribute('aria-label','题目');
+  loading(false);
+  $('#result').hidden = true;
+  $('iframe').src = 'about:blank';
+  $('main').hidden = false;
+  input.value = '';
+  clearPictures();
+  input.focus();
+};
+function records() {
+  try { return JSON.parse(localStorage.getItem('lessons') || '[]'); } catch { return []; }
+}
+$('#history').onclick = () => {
+  const list = $('#list');
+  list.replaceChildren();
+  for (const entry of records()) {
+    const btn = document.createElement('button');
+    btn.textContent = entry.title;
+    const date = document.createElement('small');
+    date.textContent = entry.date;
+    btn.append(date);
+    btn.onclick = () => show(entry.job).catch(failure);
+    list.append(btn);
+  }
+  if (!list.children.length) list.textContent = '还没有解题记录';
+  dialog.showModal();
+};
+$('#close').onclick = () => dialog.close();
+function loading(state) {
+  busy = state;
+  form.setAttribute('aria-busy', String(state));
+  input.disabled = state;
+  for (const button of document.querySelectorAll('form button,#history,#back,#turns')) button.disabled = state;
+  $('.primary span').textContent = active ? (state ? '解答中...' : '发送追问') : (state ? '解题中...' : '开始解题');
+}
+function preview(entry, status) {
+  if (status.batch) {
+    notice('实时连接不可用, 正在等待完整解答...');
+    return;
+  }
+  if (entry.parent) {
+    if (status.reply) lesson.contentWindow.postMessage({
+      type:'lesson-draft', text:input.value || '图片追问', reply:status.reply
+    }, '*');
+    return;
+  }
+  if (!status.steps) return;
+  $('main').hidden = true;
+  $('#live').hidden = false;
+  const steps = $('#steps');
+  if (steps.dataset.last !== status.steps) {
+    steps.innerHTML = status.steps;
+    steps.dataset.last = status.steps;
+  }
+  $('#liveStatus').textContent = status.drawing ? '正在绘制互动图示...' : '正在生成解题步骤...';
+}
+function closePreview() {
+  $('#live').hidden = true;
+  $('#steps').replaceChildren();
+  delete $('#steps').dataset.last;
+  if (!active) $('main').hidden = false;
+  lesson.contentWindow.postMessage({type:'lesson-draft',reply:''}, '*');
+}
+async function waitForAnswer(entry) {
+  loading(true);
+  notice(entry.parent ? '正在回答追问...' : '正在分析题目...');
+  try {
+    for (;;) {
+      const response = await fetch('/status/'+entry.job);
+      if (!response.ok) throw new Error('任务已结束，请重新提交。');
+      const status = await response.json();
+      if (status.error) throw new Error(status.error);
+      if (status.ready) break;
+      preview(entry,status);
+      await new Promise(resolve => setTimeout(resolve,400));
+    }
+    if ($('#live').hidden) await show(entry.job);
+    else {
+      previewScroll = $('#steps').scrollTop;
+      await openAnswer(entry.job);
+    }
+    try {
+      const previous = records();
+      const parent = previous.find(item => item.job === entry.parent);
+      if (parent) entry.title = parent.title;
+      const keep = previous.filter(item => item.job !== entry.parent && item.job !== entry.job);
+      localStorage.setItem('lessons',JSON.stringify([entry,...keep].slice(0,100)));
+    } catch {}
+    notice('');
+  } finally {
+    closePreview();
+    sessionStorage.removeItem('pending');
+    loading(false);
+  }
+}
+function failure(error) {
+  loading(false);
+  notice(error instanceof TypeError ? '本地服务连接失败，请重新运行「启动图解课堂.cmd」。' : error.message);
+}
+form.onsubmit = async e => {
+  e.preventDefault();
+  if (busy) return;
+  if (!local) return notice('请双击「启动图解课堂.cmd」打开本地解题服务。');
+  const text = input.value.trim();
+  if (!text && !pictures.length) { input.focus(); return notice('请先输入题目或上传截图。'); }
+  loading(true);
+  if (active) notice('正在提交追问...');
+  else await reveal('开始解题', $('.primary'), () => notice('正在提交题目...'));
+  try {
+    const images = await Promise.all(pictures.map(encodePicture));
+    const response = await fetch('/solve',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({text,images,parent:active})});
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error);
+    const title = (active ? '追问 · ' : '') + (text.slice(0,45)||'图片题目');
+    const entry = {job:data.job,title,date:new Date().toLocaleString(),parent:active};
+    sessionStorage.setItem('pending',JSON.stringify(entry));
+    await waitForAnswer(entry);
+  } catch (error) { failure(error); }
+};
+async function restore() {
+  const pending = sessionStorage.pending && JSON.parse(sessionStorage.pending);
+  const id = pending?.parent || location.pathname.match(/^\/answer\/([a-f0-9]{32})$/)?.[1];
+  if (id) await openAnswer(id);
+  if (pending) await waitForAnswer(pending);
+}
+if (local) restore().catch(failure);
+</script>
+</body>
+</html>

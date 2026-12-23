@@ -1,0 +1,27 @@
+.worktrees/
+.private-journal/
+.claude/
+provider_local.py
+.env
+.env.*
+*.local.cmd
+.DS_Store
+node_modules/
+inspo
+triage/
+plan/
+docs/
+output/
+.idea/
+.vscode/
+*.log
+*.tmp
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.ipynb_checkpoints/

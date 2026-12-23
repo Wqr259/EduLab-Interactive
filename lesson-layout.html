@@ -1,0 +1,163 @@
+<style>
+html,body {height:100%;margin:0!important;padding:0!important}
+body.edu-split {
+  display:grid!important;grid-template-columns:1fr 1fr;grid-template-rows:minmax(0,1fr);
+  max-width:none!important;background:white!important;overflow:hidden;
+}
+.edu-split #edu-notes,.edu-split #edu-board {
+  box-sizing:border-box;min-width:0;overflow:auto;overscroll-behavior:contain;
+  scrollbar-color:#bfd5f9 transparent;scrollbar-width:thin;overflow-wrap:anywhere;
+}
+#edu-notes {padding:clamp(18px,2.2vw,44px)}
+#edu-notes main {display:block!important;padding:0!important;margin:auto!important;max-width:820px!important;width:100%!important}
+#edu-notes h1 {color:#0061fe;font-size:clamp(23px,2vw,36px);line-height:1.4}
+#edu-notes table {display:block;overflow:auto}
+#edu-notes [hidden] {display:none!important}
+#edu-notes main > :first-child {margin-top:0}
+#edu-chat {margin:auto;max-width:820px;font:16px/1.8 "Microsoft YaHei",sans-serif;color:#172e4d}
+#edu-chat > div {border-top:1px solid #bad4ff;margin-top:24px;padding-top:20px;scroll-margin-top:16px}
+#edu-chat p {display:grid;grid-template-columns:24px 1fr;gap:12px;margin:0 0 16px;white-space:pre-wrap}
+#edu-chat b {color:#0061fe}
+#edu-chat img {display:block;max-width:100%;max-height:220px;margin-top:6px}
+#edu-board {
+  border-left:1px solid #bad4ff;padding:16px clamp(12px,1.7vw,32px);
+  background-color:#fbfdff;
+  background-image:linear-gradient(#528af51c 1px,transparent 1px),linear-gradient(90deg,#528af51c 1px,transparent 1px),
+    linear-gradient(#528af518 1px,transparent 1px),linear-gradient(90deg,#528af518 1px,transparent 1px);
+  background-size:24px 24px,24px 24px,120px 120px,120px 120px;
+}
+#edu-board > :first-child {
+  position:static!important;display:block!important;background:transparent!important;border:none!important;
+  box-shadow:none!important;margin:0 auto!important;padding:0!important;width:100%!important;max-width:920px!important;
+}
+#edu-board svg:not(button svg) {display:block;width:100%;height:auto;max-height:60vh;margin:auto;background:transparent!important}
+#edu-board .controls {background:#ffffffed;border:1px solid #cbdeff;border-radius:4px}
+#edu-board button {cursor:pointer;transition:color .25s,background .25s}
+#edu-tabs {display:none}
+@media(max-width:760px) {
+  body.edu-split {grid-template-columns:100%;grid-template-rows:auto minmax(0,1fr)}
+  #edu-tabs {display:flex;background:white;border-bottom:1px solid #bad4ff}
+  #edu-tabs button {flex:1;border:0;border-radius:0;background:white;color:#0061fe;font:600 15px sans-serif;padding:11px}
+  #edu-tabs button[aria-selected=true] {background:#0061fe;color:white}
+  .edu-split:not(.edu-drawing) #edu-board,.edu-drawing #edu-notes {display:none}
+  #edu-board {border:0}
+}
+</style>
+<script>
+(() => {
+  const diagram = document.querySelector('#visual') ||
+    document.querySelector('svg,canvas')?.closest('figure,.figure,aside') ||
+    document.querySelector('svg,canvas');
+  const notes = document.createElement('div');
+  const board = document.createElement('div');
+  notes.id = 'edu-notes';
+  board.id = 'edu-board';
+  for (const child of [...document.body.children]) {
+    if (!['SCRIPT','STYLE','LINK'].includes(child.tagName)) notes.append(child);
+  }
+  if (diagram) board.append(diagram);
+  const background = diagram?.querySelector('svg > rect:first-of-type');
+  if (background && background.width.baseVal.value > 470 && background.getAttribute('fill') === '#fff') {
+    background.setAttribute('fill','transparent');
+  }
+  const tabs = document.createElement('nav');
+  tabs.id = 'edu-tabs';
+  tabs.innerHTML = '<button aria-selected="true">解题过程</button><button aria-selected="false">互动图示</button>';
+  const [textTab, figureTab] = tabs.children;
+  tabs.onclick = event => {
+    const drawing = event.target === figureTab;
+    document.body.classList.toggle('edu-drawing',drawing);
+    textTab.setAttribute('aria-selected',String(!drawing));
+    figureTab.setAttribute('aria-selected',String(drawing));
+  };
+  document.body.classList.add('edu-split');
+  document.body.append(tabs,notes,board);
+  if (!diagram) {
+    board.hidden = tabs.hidden = true;
+    document.body.style.setProperty('display','block','important');
+    notes.style.height = '100%';
+  }
+
+  // Keep original elements available to the diagram's step-highlighting scripts.
+  const main = notes.querySelector('main');
+  if (main) {
+    const extra = /易错|常见错误|答案速览|题目复述|要点总结|解题要点|结果核算|知识拓展|解题总结/;
+    let skipping = false;
+    let number = 0;
+    for (const node of main.children) {
+      if (node.matches('h2')) skipping = extra.test(node.textContent);
+      const heading = node.querySelector(':scope > h2,:scope > h3');
+      if (skipping || node.matches('header,h1,.tag,.question,.check,.summary,.note,.key') ||
+          (heading && extra.test(heading.textContent))) {
+        node.hidden = true;
+        continue;
+      }
+      if (node.matches('h2') && /^[一二三四五六七八九十]+、/.test(node.textContent)) {
+        const title = node.textContent.split('、').slice(1).join('、').replace('交互示意图与','');
+        node.textContent = ++number + '. ' + title;
+      }
+      if (node.matches('p') && node.textContent.startsWith('拖动滑块')) node.hidden = true;
+    }
+    main.querySelectorAll('section > .note').forEach(note => note.hidden = true);
+  }
+
+  const chat = document.createElement('div');
+  chat.id = 'edu-chat';
+  chat.setAttribute('aria-live','polite');
+  notes.append(chat);
+  const turns = new Map();
+  function line(label, text) {
+    const row = document.createElement('p');
+    const name = document.createElement('b');
+    const value = document.createElement('span');
+    name.textContent = label;
+    value.textContent = text;
+    row.append(name,value);
+    return row;
+  }
+  let draft;
+  window.addEventListener('message', event => {
+    if (event.source !== parent) return;
+    if (event.data?.type === 'lesson-draft') {
+      if (!event.data.reply) {
+        draft?.remove();
+        draft = null;
+        return;
+      }
+      if (!draft) {
+        textTab.click();
+        draft = document.createElement('div');
+        draft.append(line('问',event.data.text),line('答',''));
+        chat.append(draft);
+        draft.scrollIntoView({block:'start'});
+      }
+      const atEnd = notes.scrollHeight - notes.scrollTop - notes.clientHeight < 40;
+      draft.lastChild.lastChild.textContent = event.data.reply;
+      if (atEnd) notes.scrollTop = notes.scrollHeight;
+      return;
+    }
+    if (event.data?.type !== 'lesson-thread') return;
+    draft?.remove();
+    draft = null;
+    for (const item of event.data.messages) {
+      if (turns.has(item.id)) continue;
+      const pair = document.createElement('div');
+      const question = line('问',item.text);
+      for (const [index,preview] of (item.previews || []).entries()) {
+        const image = document.createElement('img');
+        image.src = preview;
+        image.alt = '追问图 ' + (index+1);
+        image.title = image.alt;
+        question.lastChild.append(image);
+      }
+      pair.append(question,line('答',item.reply));
+      chat.append(pair);
+      turns.set(item.id,pair);
+    }
+    textTab.click();
+    const target = turns.get(event.data.focus);
+    if (target) target.scrollIntoView({block:'start'});
+    else notes.scrollTop = event.data.scroll || 0;
+  });
+})();
+</script>

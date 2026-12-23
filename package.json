@@ -1,0 +1,19 @@
+{
+  "name": "@wy51ai/edulab",
+  "version": "0.1.8",
+  "description": "Codex interactive lessons and silent animations",
+  "homepage": "https://github.com/wy51ai/edulab#readme",
+  "bugs": {
+    "url": "https://github.com/wy51ai/edulab/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/wy51ai/edulab.git"
+  },
+  "author": "WY (@akokoi1) (https://x.com/akokoi1)",
+  "license": "Apache-2.0",
+  "private": true,
+  "dependencies": {
+    "playwright": "1.48.2"
+  }
+}
