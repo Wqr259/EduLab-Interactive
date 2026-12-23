@@ -12,7 +12,7 @@
 ## 2. 完成接入
 
 - 准备 Python 虚拟环境，安装 requirements.txt 中的网页依赖。已有可用配置时复用。默认 Codex 走 server.py 的 codex_cli、stream_answer 和 batch_answer，确认官方 ChatGPT 登录方式后可直接启动。不要在助手会话里嵌套运行 Codex 来测试。
-- 其他服务请按照官方支持的 CLI、SDK 或本地服务协议，在根目录创建或完善 provider_local.py。请实际实现以下函数，保留原有 Codex 路径，不改页面、题型模板或全局账号设置。
+- 其他服务请按照官方支持的 CLI、SDK 或本地服务协议，在根目录创建或完善 provider_local.py。请实际实现以下函数，保留原有 Codex 路径，不改页面布局、解题提示词或全局账号设置。
 
 ```python
 def answer(*, prompt: str, images: list, followup: bool, preview) -> str:
