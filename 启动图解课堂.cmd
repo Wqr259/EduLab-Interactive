@@ -1,5 +1,10 @@
 @echo off
 setlocal
-for /f "usebackq delims=" %%D in (`powershell.exe -NoProfile -Command "(Get-AppxPackage OpenAI.Codex).InstallLocation"`) do if exist "%%D\app\resources\codex.exe" set "CODEX_APP_RUNTIME_CLI_PATH=%%D\app\resources\codex.exe"
-python "%~dp0server.py"
+cd /d "%~dp0"
+set "EDULAB_PROVIDER=session"
+if exist ".venv\Scripts\python.exe" (
+    ".venv\Scripts\python.exe" server.py
+) else (
+    python server.py
+)
 if errorlevel 1 pause

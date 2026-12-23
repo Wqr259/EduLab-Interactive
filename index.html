@@ -77,6 +77,9 @@ textarea:placeholder-shown {caret-color:transparent}
 form {min-width:0}
 .drag {background:#edf5ff;outline:2px dashed var(--blue);outline-offset:-8px}
 #notice {font-size:16px;color:#a33132;padding-block:12px;line-height:1.6}
+#handoff {grid-column:1/-1;order:2;color:var(--blue);font-size:15px;line-height:1.6;padding:8px 0}
+#handoff button {display:inline-block;padding:4px 8px;text-decoration:underline}
+#handoff code {overflow-wrap:anywhere;user-select:all}
 #notice:empty {display:none}
 #notice.busy {color:var(--blue)}
 form[aria-busy=true] .actions {border-color:var(--blue)}
@@ -179,6 +182,12 @@ button:active {background:#123f9c;color:white}
     <input hidden type="file" id="file" multiple accept="image/png,image/jpeg,image/webp">
     <div id="attachment" hidden aria-label="已选图片"></div>
     <p id="notice" role="status"></p>
+    <div id="handoff" hidden role="status">
+      发给打开本项目的 AI, 回复后本页会自动更新.<br>
+      <code id="instruction"></code>
+      <button type="button" id="copyTask">复制指令</button>
+      <button type="button" id="cancelTask">取消等待</button>
+    </div>
     <div class="actions">
       <div class="tools">
         <button type="button" id="upload" title="可多选题目、解析或草稿, 每次最多 12 张"><svg viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="18" rx="2"/><circle cx="8" cy="9" r="1.6"/><path d="m3 18 5-5 4 3 5-6 5 6"/></svg>上传图片</button>
@@ -205,7 +214,6 @@ button:active {background:#123f9c;color:white}
 <script>
 const $ = selector => document.querySelector(selector);
 const form = $('form'), input = $('textarea'), file = $('#file'), dialog = $('dialog');
-const base = 'http://127.0.0.1:8791';
 const local = location.protocol === 'http:' && location.hostname === '127.0.0.1';
 const pictures = [];
 let busy = false;
@@ -217,7 +225,6 @@ function notice(message) {
 }
 if (!local) {
   notice('请双击项目文件夹中的「启动图解课堂.cmd」打开本地解题服务。');
-  fetch(base+'/health',{mode:'no-cors'}).then(()=>location.replace(base)).catch(()=>{});
 }
 function renderPictures() {
   const strip = $('#attachment');
@@ -399,7 +406,31 @@ function loading(state) {
   for (const button of document.querySelectorAll('form button,#history,#back,#turns')) button.disabled = state;
   $('.primary span').textContent = active ? (state ? '解答中...' : '发送追问') : (state ? '解题中...' : '开始解题');
 }
+function handoff(job) {
+  if (!$('#handoff').hidden) return;
+  notice('');
+  const instruction = '请按 AI_SETUP.md 处理课堂任务 ' + job.slice(0, 8);
+  $('#instruction').textContent = instruction;
+  $('#handoff').hidden = false;
+  const copy = $('#copyTask'), cancel = $('#cancelTask');
+  copy.disabled = cancel.disabled = false;
+  $('#handoff').scrollIntoView({block:'nearest'});
+  copy.textContent = '复制指令';
+  copy.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(instruction);
+      copy.textContent = '已复制';
+    } catch { notice('请选中上方指令手动复制.'); }
+  };
+  cancel.onclick = async () => {
+    try {
+      await fetch('/solve', {method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({cancel:job})});
+    } catch { notice('未能取消, 请检查本地服务.'); }
+  };
+}
 function preview(entry, status) {
+  if (status.session) return handoff(entry.job);
   if (status.batch) {
     notice('实时连接不可用, 正在等待完整解答...');
     return;
@@ -454,6 +485,7 @@ async function waitForAnswer(entry) {
     } catch {}
     notice('');
   } finally {
+    $('#handoff').hidden = true;
     closePreview();
     sessionStorage.removeItem('pending');
     loading(false);

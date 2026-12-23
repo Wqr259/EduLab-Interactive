@@ -1,5 +1,6 @@
-"""Loopback-only web entry for Codex or an explicitly selected local adapter."""
+"""Loopback-only web entry for the current assistant session or an explicit integration."""
 import base64
+import errno
 import html
 import io
 import json
@@ -254,8 +255,44 @@ def codex_cli():
     return cli
 
 
+def provider_mode():
+    return os.getenv("EDULAB_PROVIDER", "").strip() or "session"
+
+
+def session_answer(prompt, images, job, timeout=1800):
+    # Only the assistant in the user's existing conversation should handle this job.
+    pending = OUTPUT / "pending"
+    pending.mkdir(parents=True, exist_ok=True)
+    folder = pending / job
+    with tempfile.TemporaryDirectory(dir=pending) as tmp:
+        staging = Path(tmp) / "request"
+        staging.mkdir()
+        for i, image in enumerate(images, 1):
+            shutil.copyfile(image, staging / f"image-{i:03}.png")
+        (staging / "request.txt").write_text(prompt, encoding="utf-8")
+        staging.rename(folder)
+    try:
+        JOBS[job] = {"ready": False, "session": True}
+        end = time.monotonic() + timeout
+        result = folder / "answer.txt"
+        while time.monotonic() < end:
+            if JOBS[job].get("cancel"):
+                raise RuntimeError("已取消等待。")
+            if result.is_file() and not result.is_symlink():
+                text = result.read_text(encoding="utf-8-sig").strip()
+                if not text:
+                    raise RuntimeError("当前会话返回了空答案，请重新提交。")
+                return text
+            time.sleep(0.3)
+        raise RuntimeError("等待当前 AI 会话超时，请重新提交。")
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
 def request_answer(temp, prompt, images, job, followup):
-    provider = os.getenv("EDULAB_PROVIDER", "codex")
+    provider = provider_mode()
+    if provider == "session":
+        return session_answer(prompt, images, job)
     if provider == "codex":
         cli = codex_cli()
         try:
@@ -264,7 +301,7 @@ def request_answer(temp, prompt, images, job, followup):
             JOBS[job] = {"ready": False, "batch": True}
             return batch_answer(cli, temp, prompt, images)
     if provider != "local":
-        raise RuntimeError("未知的 EDULAB_PROVIDER，请选择 codex 或 local。")
+        raise RuntimeError("未知的服务模式，请检查 AI_SETUP.md。")
     if not (ROOT / "provider_local.py").is_file():
         raise RuntimeError("缺少 provider_local.py，请按 AI_SETUP.md 配置本机服务。")
 
@@ -355,7 +392,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path in ("/", "/index.html"):
             return self.reply((ROOT / "index.html").read_bytes(), html=True)
         if self.path == "/health":
-            return self.reply({"edulab": True})
+            return self.reply({"edulab": True, "provider": provider_mode()})
         match = re.fullmatch(r"/(status|answer|content|thread)/([a-f0-9]{32})", self.path)
         if match:
             action, job = match.groups()
@@ -383,6 +420,14 @@ class Handler(BaseHTTPRequestHandler):
             if not 0 < size <= 54 * MB:
                 return self.reply({"error": "每次上传的图片总大小不能超过 40 MB。"}, 413)
             body = json.loads(self.rfile.read(size))
+            if not isinstance(body, dict):
+                raise ValueError
+            if "cancel" in body:
+                job = body["cancel"]
+                if not isinstance(job, str) or not JOBS.get(job, {}).get("session"):
+                    return self.reply({"error": "任务已结束。"}, 409)
+                JOBS[job]["cancel"] = True
+                return self.reply({"cancelled": True})
             turns = conversation(body.get("parent"))
             text = body.get("text", "").strip()
             files = body.get("images", [body["image"]] if body.get("image") else [])
@@ -411,16 +456,28 @@ class Handler(BaseHTTPRequestHandler):
         self.reply({"job": job}, 202)
 
 
-if __name__ == "__main__":
+class ClassroomServer(ThreadingHTTPServer):
+    # On Windows SO_REUSEADDR can share a listening port with an unrelated process.
+    allow_reuse_address = False
+
+
+def bind_server():
+    global PORT, URL
     try:
-        server = ThreadingHTTPServer((HOST, PORT), Handler)
-    except OSError:
-        import urllib.request
-        with urllib.request.urlopen(URL + "/health", timeout=3) as response:
-            if json.load(response).get("edulab"):
-                webbrowser.open(URL)
-                sys.exit()
-        raise
-    if "--no-browser" not in sys.argv:
-        webbrowser.open(URL)
-    server.serve_forever()
+        http = ClassroomServer((HOST, PORT), Handler)
+    except OSError as exc:
+        if exc.errno != errno.EADDRINUSE and getattr(exc, "winerror", None) != 10048:
+            raise
+        # An existing listener may belong to another project or account.
+        http = ClassroomServer((HOST, 0), Handler)
+    PORT = http.server_port
+    URL = f"http://{HOST}:{PORT}"
+    return http
+
+
+if __name__ == "__main__":
+    with bind_server() as server:
+        print(f"EduLab [{provider_mode()}] {URL}", flush=True)
+        if "--no-browser" not in sys.argv:
+            webbrowser.open(URL)
+        server.serve_forever()

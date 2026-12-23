@@ -57,8 +57,50 @@ class ProviderTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "AI_SETUP"):
             server.request_answer("", "", [], "job", False)
 
-    def test_default(self):
+    def test_default_uses_session_only(self):
         os.environ.pop("EDULAB_PROVIDER")
+        with patch.object(server, "codex_cli") as cli, patch.object(
+                server, "session_answer", return_value="ok") as session:
+            self.assertEqual(server.request_answer("", "", [], "job", False), "ok")
+            session.assert_called_once()
+            cli.assert_not_called()
+        self.adapter.answer.assert_not_called()
+
+    def test_session_files(self):
+        image = self.root / "source.png"
+        image.write_bytes(b"image")
+        task = self.root / "pending" / "job"
+
+        def respond(_):
+            self.assertEqual((task / "request.txt").read_text("utf8"), "prompt")
+            self.assertEqual((task / "image-001.png").read_bytes(), b"image")
+            (task / "answer.tmp").write_text("answer", "utf8")
+            (task / "answer.tmp").rename(task / "answer.txt")
+
+        with patch.object(server.time, "sleep", respond):
+            self.assertEqual(server.session_answer("prompt", [image], "job"), "answer")
+        self.assertFalse(task.exists())
+
+    def test_timeout_removes_pending_files(self):
+        with self.assertRaisesRegex(RuntimeError, "超时"):
+            server.session_answer("prompt", [], "job", timeout=0)
+        self.assertFalse((self.root / "pending" / "job").exists())
+
+    def test_busy_port_gets_new_instance(self):
+        with server.ThreadingHTTPServer((server.HOST, 0), server.Handler) as old:
+            with patch.object(server, "PORT", old.server_port), patch.object(server, "URL", ""):
+                with server.bind_server() as new:
+                    self.assertNotEqual(new.server_port, old.server_port)
+                    self.assertEqual(server.URL, f"http://{server.HOST}:{new.server_port}")
+
+    def test_unknown_mode_never_switches(self):
+        os.environ["EDULAB_PROVIDER"] = "unknown"
+        with self.assertRaisesRegex(RuntimeError, "未知"):
+            server.request_answer("", "", [], "job", False)
+        self.adapter.answer.assert_not_called()
+
+    def test_explicit_codex(self):
+        os.environ["EDULAB_PROVIDER"] = "codex"
         with patch.object(server, "codex_cli", return_value=["mock"]), patch.object(
                 server, "stream_answer", return_value="ok"):
             self.assertEqual(server.request_answer("", "", [], "job", False), "ok")
